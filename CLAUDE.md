@@ -1,17 +1,24 @@
 # LiveBench — 项目 AI 上下文
 
-> 最后更新: 2026-09-30 · 生成方式: `/init-project` 全仓扫描
+> 最后更新: 2026-12-04 · 生成方式: `/init-project` 全仓扫描
 >
-> [项目根目录] › livebench 包 › [model](livebench/model/CLAUDE.md) / [process_results](livebench/process_results/CLAUDE.md) / [code_runner](livebench/code_runner/CLAUDE.md) / [lcb_runner](livebench/lcb_runner/CLAUDE.md) / [if_runner](livebench/if_runner/CLAUDE.md) / [agentic_code_runner](livebench/agentic_code_runner/CLAUDE.md) / [data](livebench/data/CLAUDE.md) / [scripts](livebench/scripts/CLAUDE.md)
+> [项目根目录] › livebench 包 › [model](v1/livebench/model/CLAUDE.md) / [process_results](v1/livebench/process_results/CLAUDE.md) / [code_runner](v1/livebench/code_runner/CLAUDE.md) / [lcb_runner](v1/livebench/lcb_runner/CLAUDE.md) / [if_runner](v1/livebench/if_runner/CLAUDE.md) / [agentic_code_runner](v1/livebench/agentic_code_runner/CLAUDE.md) / [data](v1/livebench/data/CLAUDE.md) / [scripts](v1/livebench/scripts/CLAUDE.md)
 
 ## 项目愿景
 
 LiveBench 是"活"的大语言模型基准测试(ICLR 2025 Spotlight):**每月更新题目防污染、每题有客观可验证的 ground truth(自动判分,不依赖 LLM judge)**,覆盖 6 大类、18+ 任务。上游为 [LiveBench/LiveBench](https://github.com/LiveBench/LiveBench)。
 
-**本仓库是工作 fork**,在上游之上叠加了本地评测流水线(见 `2475a64` commit):
-- `livebench/results/livebench.db`(SQLite 评分事实源)+ `scripts/import_to_db.py` 入库
-- `scripts/run_eval.sh` / `run_all.sh` / `summarize.py` / `progress.py` / `sample_subset.py` 本地评测闭环
-- `livebench/results/archive/openrouter_benchmark_20260930.json` — llm-proxy 旧能力分存档
+**本仓库是 `livebench/LiveBench` 的真 fork**（GitHub fork 关系已建立）。上游把旧 harness 冻结在
+`v1/`（当前 `livebench/` 为 v2 重写版）；本地评测流水线与补丁都在 `v1/livebench/`。
+
+分支模型（**不要在 main 上提交**）：
+- `main` 与上游 `upstream/main` 逐提交一致：`git fetch upstream && git switch main && git merge --ff-only upstream/main && git push origin main`
+- 本地改动全在 `dev`，推 `origin dev`；合并上游用 `git switch dev && git merge main`
+
+本地叠加内容：
+- `v1/livebench/results/livebench.db`（SQLite 评分事实源，不入 git）+ `v1/livebench/scripts/import_to_db.py`
+- `v1/livebench/scripts/run_eval.sh` / `run_all.sh` / `summarize.py` / `progress.py` / `sample_subset.py` 本地评测闭环
+- `v1/livebench/results/archive/openrouter_benchmark_20260930.json` — 旧能力分存档
 - 模型能力评测 SOP 只在 sextant 侧：`~/projects/ai-agent/sextant/.agents/skills/sextant-livebench-eval/SKILL.md`（110 题口径、低并发/熔断处置、IF 判分前置、归因核验、结果存档）；本仓库只保留 harness、题目数据与跑分原始产物
 
 
@@ -20,8 +27,8 @@ LiveBench 是"活"的大语言模型基准测试(ICLR 2025 Spotlight):**每月�
 ```mermaid
 flowchart TB
     subgraph Data["① 题目数据"]
-        HF[("HuggingFace<br/>livebench/*")]
-        LOCAL["livebench/data/<br/>题目 JSONL + test_cases"]
+        HF[("HuggingFace<br/>v1/livebench/*")]
+        LOCAL["v1/livebench/data/<br/>题目 JSONL + test_cases"]
     end
     subgraph Inference["② 推理 gen_api_answer.py"]
         CFG["model/model_configs/*.yml<br/>(23 个厂商配置)"]
@@ -48,7 +55,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    root["livebench/"] --> core["核心编排<br/>common.py · gen_*.py"]
+    root["v1/livebench/"] --> core["核心编排<br/>common.py · gen_*.py"]
     root --> model["model/ API 调用层"]
     root --> pr["process_results/ 判分器"]
     root --> cr["code_runner/ 代码执行沙箱"]
@@ -62,27 +69,27 @@ flowchart LR
 
 ## 评测流水线(数据流)
 
-1. **下载题目** `download_questions.py` — HF `livebench/<category>` → 本地 `data/live_bench/`;或直接用本地子集 `data/live_bench_eval_subset/`
+1. **下载题目** `download_questions.py` — HF `v1/livebench/<category>` → 本地 `data/live_bench/`;或直接用本地子集 `data/live_bench_eval_subset/`
 2. **推理** `gen_api_answer.py` — 逐题调 `model/completions.py` 对应厂商 API,答案按 `<answer_dir>/<category>/<task>/<model>.jsonl` 追加;`AGENTIC_CODING_CATEGORIES` 的题目改走 `agentic_code_runner/minisweagent/run_inference.py`
 3. **判分** `gen_ground_truth_judgment.py` — 从文件头显式 import 各任务的 `*_process_results(question, llm_answer) -> score`,逐题判分写入 `model_judgment/`
 4. **汇总** `show_livebench_result.py` 展示;本地流水线用 `scripts/import_to_db.py` + `summarize.py` 入库出报表
 5. **一站式** `run_livebench.py` 用 libtmux 把 ②③④ 串起来(支持 resume / retry_failures / skip_inference / skip_grading)
 
-6 大类别(`common.LIVE_BENCH_CATEGORIES`):`coding` `data_analysis` `instruction_following` `math` `reasoning` `language`;任务到判分器的映射见 [process_results/CLAUDE.md](livebench/process_results/CLAUDE.md)。
+6 大类别(`common.LIVE_BENCH_CATEGORIES`):`coding` `data_analysis` `instruction_following` `math` `reasoning` `language`;任务到判分器的映射见 [process_results/CLAUDE.md](v1/livebench/process_results/CLAUDE.md)。
 
 ## 模块索引
 
 | 模块 | 职责 | 文档 |
 |---|---|---|
-| `livebench/`(包根) | 编排入口、数据加载、全局常量、增量判分池 | [CLAUDE.md](livebench/CLAUDE.md) |
-| `livebench/model/` | 模型 API 调用层 + 厂商配置 YAML | [CLAUDE.md](livebench/model/CLAUDE.md) |
-| `livebench/process_results/` | 各类别/任务判分器(核心业务逻辑) | [CLAUDE.md](livebench/process_results/CLAUDE.md) |
-| `livebench/code_runner/` | coding 隔离执行沙箱(OpenAI reliability_guard) | [CLAUDE.md](livebench/code_runner/CLAUDE.md) |
-| `livebench/lcb_runner/` | LiveCodeBench 判题库(vendored) | [CLAUDE.md](livebench/lcb_runner/CLAUDE.md) |
-| `livebench/if_runner/` | 指令遵循评测(IFBench + IFEval,vendored) | [CLAUDE.md](livebench/if_runner/CLAUDE.md) |
-| `livebench/agentic_code_runner/` | Agentic coding 评测(minisweagent + SWE-bench 式 harness) | [CLAUDE.md](livebench/agentic_code_runner/CLAUDE.md) |
-| `livebench/data/` | 题目数据集 + 本地评测子集 | [CLAUDE.md](livebench/data/CLAUDE.md) |
-| `livebench/scripts/` | 运维/质检脚本 + 本地评测流水线 | [CLAUDE.md](livebench/scripts/CLAUDE.md) |
+| `v1/livebench/`(包根) | 编排入口、数据加载、全局常量、增量判分池 | [CLAUDE.md](v1/livebench/CLAUDE.md) |
+| `v1/livebench/model/` | 模型 API 调用层 + 厂商配置 YAML | [CLAUDE.md](v1/livebench/model/CLAUDE.md) |
+| `v1/livebench/process_results/` | 各类别/任务判分器(核心业务逻辑) | [CLAUDE.md](v1/livebench/process_results/CLAUDE.md) |
+| `v1/livebench/code_runner/` | coding 隔离执行沙箱(OpenAI reliability_guard) | [CLAUDE.md](v1/livebench/code_runner/CLAUDE.md) |
+| `v1/livebench/lcb_runner/` | LiveCodeBench 判题库(vendored) | [CLAUDE.md](v1/livebench/lcb_runner/CLAUDE.md) |
+| `v1/livebench/if_runner/` | 指令遵循评测(IFBench + IFEval,vendored) | [CLAUDE.md](v1/livebench/if_runner/CLAUDE.md) |
+| `v1/livebench/agentic_code_runner/` | Agentic coding 评测(minisweagent + SWE-bench 式 harness) | [CLAUDE.md](v1/livebench/agentic_code_runner/CLAUDE.md) |
+| `v1/livebench/data/` | 题目数据集 + 本地评测子集 | [CLAUDE.md](v1/livebench/data/CLAUDE.md) |
+| `v1/livebench/scripts/` | 运维/质检脚本 + 本地评测流水线 | [CLAUDE.md](v1/livebench/scripts/CLAUDE.md) |
 | `docs/` | 上游治理文档(CONTRIBUTING / DATASHEET / MAINTENANCE_PLAN 等) | — |
 
 ## 快速开始
@@ -91,10 +98,10 @@ flowchart LR
 # venv 安装(Python ≥3.10)
 source .venv/bin/activate && pip install -e .
 # coding 判分额外依赖
-pip install -r livebench/code_runner/requirements_eval.txt
+pip install -r v1/livebench/code_runner/requirements_eval.txt
 
 # 单模型全流程(推理+判分+展示)
-python livebench/run_livebench.py --model <model> --mode single
+python v1/livebench/run_livebench.py --model <model> --mode single
 
 # 本地子集评测闭环(本 fork 惯用)
 cd livebench
