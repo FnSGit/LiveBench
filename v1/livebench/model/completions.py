@@ -23,7 +23,18 @@ API_MAX_RETRY = 1
 API_RETRY_SLEEP_MIN = 10
 API_RETRY_SLEEP_MAX = 60
 API_ERROR_OUTPUT = "$ERROR$"
-TIMEOUT = 1800
+TIMEOUT = 2400
+
+
+def client_timeout(total: float, connect: float):
+    """openai>=3 依赖 httpx2，其 Timeout 与 httpx.Timeout 不互通——直接传
+    `httpx.Timeout` 会 TypeError: Invalid timeout ... got <class 'httpx.Timeout'>
+    （2026-12-04 实测，openai 3.63.0 + httpx2 2.17.1）。按已装变体选型。"""
+    try:
+        import httpx2  # openai>=3
+        return httpx2.Timeout(timeout=total, connect=connect)
+    except ImportError:
+        return httpx.Timeout(timeout=total, connect=connect)
 
 # Models gated on 30-day retention (Fable/Mythos tier): the org-default
 # ANTHROPIC_API_KEY is ZDR and gets 400 model_not_available for them, so they
@@ -137,8 +148,17 @@ def chat_completion_openai(
     from openai import NOT_GIVEN, OpenAI
 
     if api_dict is not None:
+        # 上游超时重试纪律（2026-10-01）：SDK 内 1+2=3 次尝试封顶，仍失败记 $ERROR$。
+        # 外层 tenacity API_MAX_RETRY=1 不再叠加，避免 502 后最坏 6 次尝试拖 1.5h。
         client = OpenAI(
-            api_key=api_dict["api_key"], base_url=api_dict["api_base"], timeout=httpx.Timeout(timeout=TIMEOUT, connect=10.0)
+            api_key=api_dict["api_key"], base_url=api_dict["api_base"], timeout=client_timeout(TIMEOUT, 10.0),
+            max_retries=2,
+            # UA 双重职责（改它会同时影响两件事）：
+            # 1. 客户端 UA —— 绕过上游 Cloudflare 的 UA 指纹拦截（403 error code: 1010）。
+            # 2. sextant 身份识别 —— 网关按 agent profile `livebench` 的前缀
+            #    `openai-sdk/livebench` 匹配，usage 看板 client_agent_distribution 才能
+            #    把这批跑分单列（否则并进 unknown）。改名需同步改 sextant profile。
+            default_headers={"User-Agent": "openai-sdk/livebench/1.0"},
         )
 
     else:
@@ -151,6 +171,12 @@ def chat_completion_openai(
     if model_api_kwargs is not None:
         model_api_kwargs = {key: value for key, value in model_api_kwargs.items()}
         api_kwargs.update(model_api_kwargs)
+
+    # llm-proxy 评测路径(--api-base)：入站统一 OpenAI Chat，出站可能转 Anthropic 协议上游，
+    # 而 Anthropic 不允许 temperature 与 top_p 同时出现（thinking 模式禁 top_p），
+    # 会造成上游 400 InvalidParameter。统一剥离 top_p 保证跨模型口径一致。
+    if api_dict is not None:
+        api_kwargs.pop('top_p', None)
 
     if 'max_tokens' not in api_kwargs and 'max_completion_tokens' not in api_kwargs:
         # gpt models can use max_completion_tokens but other apis might not support this

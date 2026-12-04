@@ -185,7 +185,6 @@ api_keys:
 api_kwargs:
   default:
     temperature: 1.0
-    top_p: 0.95
     max_tokens: 131072
     stream: true
     reasoning_effort: max

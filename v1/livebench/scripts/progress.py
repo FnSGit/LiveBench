@@ -1,200 +1,68 @@
 #!/usr/bin/env python3
-"""Report LiveBench eval progress per category.
+"""一次print出评测进度总览（供轮询用，输出精简）。
 
-For a model, counts against the total questions in each category how many
-answers were submitted, how many ran but produced nothing, and how many hit
-an API error (broken down by type, e.g. RateLimitError), plus how many have
-been judged. Prints it as a table, a single heartbeat line, or a markdown
-summary with progress bars for the GitHub Actions UI.
-
-The same shape covers agentic coding: a submission there is the patch the
-agent produced, an empty answer is a run that finished without one.
+用法: python scripts/progress.py
 """
-
-import argparse
 import glob
 import json
 import os
-from collections import Counter
-from datetime import datetime
+import subprocess
+from collections import defaultdict
 
-CATEGORIES = [
-    "coding", "data_analysis", "instruction_following",
-    "language", "math", "reasoning", "agentic_coding", "agentic_coding_v2",
+BASE = "data/live_bench_eval_subset"
+MODELS = [
+    "glm-5.3", "glm-5.3-flash", "step-3.7-flash", "grok-4.6", "gemini-3.8-flash",
+    "deepseek-v4.1-flash", "step-5-preview", "qwen3.8-max", "qwen3.8-flash",
+    "sensenova-6.8-flash-lite", "agnes-3.0-flash", "minimax-m3",
+    "minimax-m3.1-flash-preview", "mimo-v2.6-flash",
 ]
-
-ANSWER_ERROR = "$ERROR$"
-
-
-def read_jsonl(path):
-    try:
-        with open(path) as f:
-            for line in f:
-                line = line.strip()
-                if line:
-                    yield json.loads(line)
-    except OSError:
-        return
-
-
-def answer_turn(answer):
-    turns = answer["choices"][0]["turns"]
-    return turns[0] if isinstance(turns, list) else turns
-
-
-def active_questions(task_dir):
-    """Question ids currently live for a task: in question.jsonl with no removal date."""
-    return {q.get("question_id")
-            for q in read_jsonl(os.path.join(task_dir, "question.jsonl"))
-            if not q.get("livebench_removal_date")}
-
-
-def latest_answers(path, active):
-    """Latest answer record per active question — files accumulate reruns."""
-    latest = {}
-    for r in read_jsonl(path):
-        qid = r.get("question_id")
-        if qid in active:
-            prev = latest.get(qid)
-            if prev is None or r.get("tstamp", 0) >= prev.get("tstamp", 0):
-                latest[qid] = r
-    return latest.values()
-
-
-def category_progress(data_root, model, category):
-    p = {"total": 0, "answers": 0, "submitted": 0, "empty": 0,
-         "errors": 0, "judged": 0, "error_types": Counter()}
-    for task in sorted(glob.glob(os.path.join(data_root, category, "*"))):
-        if not os.path.isdir(task):
-            continue
-        active = active_questions(task)
-        p["total"] += len(active)
-        for answer in latest_answers(os.path.join(task, "model_answer", f"{model}.jsonl"), active):
-            p["answers"] += 1
-            turn = answer_turn(answer)
-            if turn == ANSWER_ERROR:
-                p["errors"] += 1
-                p["error_types"][answer.get("error") or "unknown"] += 1
-            elif str(turn).strip():
-                p["submitted"] += 1
-            else:
-                p["empty"] += 1
-        judged = {j.get("question_id")
-                  for j in read_jsonl(os.path.join(task, "model_judgment", "ground_truth_judgment.jsonl"))
-                  if j.get("model") == model}
-        p["judged"] += len(judged & active)
-    return p
-
-
-def totals(progress):
-    keys = ("total", "answers", "submitted", "empty", "errors", "judged")
-    return {key: sum(p[key] for p in progress.values()) for key in keys}
-
-
-def error_breakdown(progress):
-    counts = Counter()
-    for p in progress.values():
-        counts.update(p["error_types"])
-    return ", ".join(f"{kind} {n}" for kind, n in counts.most_common())
-
-
-def percent(done, total):
-    return round(100 * done / total) if total else 0
-
-
-def status(p):
-    if p["total"] == 0:
-        return "-"
-    if p["judged"] >= p["total"]:
-        return "done"
-    if p["answers"] >= p["total"]:
-        return "grading"
-    if p["answers"]:
-        return "running"
-    return "waiting"
-
-
-def bar(done, total, width=10):
-    filled = round(width * done / total) if total else 0
-    return "█" * filled + "░" * (width - filled)
-
-
-def render_line(progress):
-    parts = []
-    for category, p in progress.items():
-        if not p["total"]:
-            continue
-        label = "done" if p["judged"] >= p["total"] else f"{p['submitted']}/{p['total']}"
-        parts.append(f"{category} {label}")
-    t = totals(progress)
-    tail = f"{t['submitted']} submitted"
-    if t["errors"]:
-        tail += f", {t['errors']} errors"
-    if t["empty"]:
-        tail += f", {t['empty']} no submission"
-    tail += f", {percent(t['judged'], t['total'])}% judged"
-    return f"{datetime.now():%H:%M}  " + "   ".join(parts) + f"   ({tail})"
-
-
-def render_markdown(progress, model, round_label):
-    title = f"### {model} progress"
-    if round_label:
-        title += f" — round {round_label}"
-    rows = [title, f"_updated {datetime.now():%H:%M:%S}_", "",
-            "| category | submitted | no submission | errors | judged | status |",
-            "| --- | --- | --- | --- | --- | --- |"]
-    for category, p in progress.items():
-        if not p["total"]:
-            continue
-        rows.append(f"| {category} "
-                    f"| {bar(p['submitted'], p['total'])} {p['submitted']}/{p['total']} "
-                    f"| {p['empty'] or ''} "
-                    f"| {p['errors'] or ''} "
-                    f"| {bar(p['judged'], p['total'])} {p['judged']}/{p['total']} "
-                    f"| {status(p)} |")
-    t = totals(progress)
-    rows.append(f"| **total** "
-                f"| **{t['submitted']}/{t['total']} ({percent(t['submitted'], t['total'])}%)** "
-                f"| **{t['empty'] or ''}** | **{t['errors'] or ''}** "
-                f"| **{t['judged']}/{t['total']} ({percent(t['judged'], t['total'])}%)** | |")
-    errors = error_breakdown(progress)
-    if errors:
-        rows += ["", f"errors: {errors}"]
-    return "\n".join(rows)
-
-
-def render_table(progress):
-    rows = [f"{'category':<24}{'submitted':>13}{'empty':>7}{'errors':>8}{'judged':>13}  status"]
-    for category, p in progress.items():
-        if not p["total"]:
-            continue
-        submitted = f"{p['submitted']}/{p['total']}"
-        judged = f"{p['judged']}/{p['total']}"
-        rows.append(f"{category:<24}{submitted:>13}{p['empty']:>7}{p['errors']:>8}{judged:>13}  {status(p)}")
-    errors = error_breakdown(progress)
-    if errors:
-        rows += ["", f"errors: {errors}"]
-    return "\n".join(rows)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Report LiveBench eval progress per category")
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--category", nargs="+", default=CATEGORIES)
-    parser.add_argument("--data-root", default="data/live_bench")
-    parser.add_argument("--round")
-    parser.add_argument("--oneline", action="store_true")
-    parser.add_argument("--markdown", action="store_true")
-    args = parser.parse_args()
+    # 批量阶段
+    try:
+        stage = subprocess.run(
+            ["bash", "-c", "grep -E 'START|=== |DONE' /tmp/lb-batch.log | tail -2"],
+            capture_output=True, text=True, timeout=20).stdout.strip().replace("\n", " | ")
+    except Exception:
+        stage = "?"
+    running = subprocess.run(["bash", "-c", "pgrep -c -f gen_api_answer || echo 0"],
+                             capture_output=True, text=True, timeout=20).stdout.strip()
+    print(f"[批量] 运行中={running} | {stage[:120]}")
 
-    progress = {c: category_progress(args.data_root, args.model, c) for c in args.category}
+    # 答案有效性
+    valid = defaultdict(dict)
+    for f in glob.glob(f"{BASE}/*/*/model_answer/*.jsonl"):
+        m = os.path.basename(f)[:-6]
+        for l in open(f):
+            d = json.loads(l)
+            valid[m][d["question_id"]] = d["choices"][0]["turns"][0] not in ("$ERROR$", "")
+    # 判分（(model,qid) 去重，取最后）
+    jud = {}
+    for f in glob.glob(f"{BASE}/*/*/model_judgment/ground_truth_judgment.jsonl"):
+        for l in open(f):
+            if l.strip():
+                d = json.loads(l)
+                jud[(d.get("model"), d["question_id"])] = d["score"]
 
-    if args.oneline:
-        print(render_line(progress))
-    elif args.markdown:
-        print(render_markdown(progress, args.model, args.round))
-    else:
-        print(render_table(progress))
+    print(f"{'model':<28}{'有效/总':>9}{'坏':>5}{'有效均分':>10}{'全含0':>9}")
+    rows = []
+    for m in MODELS:
+        qs = valid.get(m)
+        if not qs:
+            print(f"{m:<28}{'-':>9}")
+            continue
+        nv, nt = sum(qs.values()), len(qs)
+        sv = [jud[(m, q)] for q, v in qs.items() if v and (m, q) in jud]
+        sa = [jud[(m, q)] for q in qs if (m, q) in jud]
+        av = sum(sv) / len(sv) if sv else 0
+        aa = sum(sa) / len(sa) if sa else 0
+        rows.append((av, m, nv, nt, aa))
+        print(f"{m:<28}{nv:>5}/{nt:<3}{nt-nv:>5}{av:>10.3f}{aa:>9.3f}")
+    if rows:
+        print("--- 按有效均分排名 ---")
+        for av, m, nv, nt, aa in sorted(rows, reverse=True):
+            print(f"  {m:<28}{av:.3f}  (有效 {nv}/{nt}, 全含0 {aa:.3f})")
 
 
 if __name__ == "__main__":

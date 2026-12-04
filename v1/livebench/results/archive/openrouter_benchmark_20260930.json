@@ -1,0 +1,158 @@
+{
+ "archived_at": "2026-09-30",
+ "reason": "评分体系切换到 LiveBench 本地实测 (llm-proxy-livebench-eval)",
+ "rows": [
+  {
+   "model_std": "gemini-3.7-flash",
+   "score": 86.0,
+   "agentic": 80.6,
+   "reasoning": 94.3,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "gemini-3.1-pro-preview",
+   "score": 83.0,
+   "agentic": 75.3,
+   "reasoning": 94.4,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "claude-opus-5",
+   "score": 82.8,
+   "agentic": 80.1,
+   "reasoning": 86.8,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "gpt-5.6-sol",
+   "score": 82.8,
+   "agentic": 76.7,
+   "reasoning": 91.9,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "claude-fable-5.1",
+   "score": 82.4,
+   "agentic": 76.7,
+   "reasoning": 90.9,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "deepseek-v4-pro",
+   "score": 82.4,
+   "agentic": 78.0,
+   "reasoning": 88.9,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "claude-fable-5",
+   "score": 82.0,
+   "agentic": 81.5,
+   "reasoning": 82.8,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:53:03.854082+00:00"
+  },
+  {
+   "model_std": "gemini-3.5-flash",
+   "score": 81.9,
+   "agentic": 74.7,
+   "reasoning": 92.8,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "gemini-3.6-flash",
+   "score": 80.9,
+   "agentic": 73.0,
+   "reasoning": 92.8,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "Qwen3.8-27B",
+   "score": 79.9,
+   "agentic": 78.7,
+   "reasoning": 81.8,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "deepseek-v4-flash-vision-exp",
+   "score": 79.7,
+   "agentic": 74.0,
+   "reasoning": 88.2,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "gpt-5.6-terra",
+   "score": 79.6,
+   "agentic": 73.3,
+   "reasoning": 89.0,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "glm-5.2",
+   "score": 79.4,
+   "agentic": 75.2,
+   "reasoning": 85.8,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "Kimi-K3",
+   "score": 79.2,
+   "agentic": 70.9,
+   "reasoning": 91.5,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "claude-sonnet-5",
+   "score": 78.9,
+   "agentic": 76.7,
+   "reasoning": 82.2,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "gemini-3.5-flash-lite",
+   "score": 78.8,
+   "agentic": 75.7,
+   "reasoning": 83.5,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "deepseek-v4-flash",
+   "score": 78.0,
+   "agentic": 73.2,
+   "reasoning": 85.2,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "gpt-5.6-luna",
+   "score": 77.5,
+   "agentic": 70.7,
+   "reasoning": 87.7,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  },
+  {
+   "model_std": "Kimi-K2.6",
+   "score": 77.5,
+   "agentic": 73.7,
+   "reasoning": 83.3,
+   "source": "openrouter_benchmark",
+   "updated_at": "2026-09-06T11:42:24.551672+00:00"
+  }
+ ]
+}
