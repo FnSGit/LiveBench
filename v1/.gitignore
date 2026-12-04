@@ -50,3 +50,6 @@ prompts.txt
 
 # Local eval run configs
 livebench/agentic_code_runner/eval/config.json
+
+# 本地评测事实源（含答案原文，不入 git）
+livebench/results/livebench.db
